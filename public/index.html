@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playwright Docs Helper</title>
+<meta name="description" content="Learn Playwright, practice interview questions and draft test scripts, with links to the official docs.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Playwright Docs Helper</h1>
+    <p>Learn a topic, practice for an interview or draft a test script. Every answer links to the Playwright docs it used.</p>
+  </header>
+
+  <fieldset id="modes">
+    <legend class="visually-hidden">What do you want to do?</legend>
+    <label><input type="radio" name="mode" value="learn" checked> <span>Learn</span></label>
+    <label><input type="radio" name="mode" value="interview"> <span>Interview</span></label>
+    <label><input type="radio" name="mode" value="script"> <span>Script</span></label>
+  </fieldset>
+
+  <form id="ask-form">
+    <label for="question" id="question-label">What do you want to learn?</label>
+    <textarea id="question" rows="3" maxlength="1500" required></textarea>
+    <div id="examples" class="examples"></div>
+    <button class="primary" id="ask">Explain it</button>
+  </form>
+
+  <section id="interview" hidden>
+    <form id="topic-form">
+      <label for="topic">Topic</label>
+      <div class="row">
+        <input id="topic" list="topics" maxlength="100" value="Locators" required>
+        <datalist id="topics">
+          <option>Locators</option><option>Auto-waiting</option><option>Fixtures</option><option>Assertions</option><option>Authentication</option>
+          <option>Network mocking</option><option>API testing</option><option>Parallel tests and sharding</option><option>Flaky tests and retries</option>
+          <option>Trace viewer and debugging</option><option>Page object model</option><option>Projects and configuration</option>
+        </datalist>
+        <button class="primary" id="new-question">Ask me a question</button>
+      </div>
+    </form>
+    <form id="answer-form" hidden>
+      <h2 id="interview-question" tabindex="-1"></h2>
+      <label for="answer">Your answer</label>
+      <textarea id="answer" rows="5" maxlength="3000" required></textarea>
+      <button class="primary" id="check">Check my answer</button>
+    </form>
+  </section>
+
+  <p id="message" role="alert" hidden></p>
+  <p id="status" role="status" hidden></p>
+
+  <section id="result" hidden>
+    <h2 id="result-title" tabindex="-1"></h2>
+    <div id="output"></div>
+    <div id="sources" hidden><h3>From the Playwright docs</h3><ul></ul></div>
+  </section>
+
+  <footer>
+    <p>Not an official Playwright product. Answers are written by AI and can be wrong, so check the linked docs. Your text is sent to an AI service, so don't paste confidential details.</p>
+    <p>Docs content from <a href="https://github.com/microsoft/playwright">microsoft/playwright</a>, Apache License 2.0, shortened and reformatted for search.</p>
+  </footer>
+</main>
+</body>
+</html>

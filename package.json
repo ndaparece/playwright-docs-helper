@@ -1,0 +1,35 @@
+{
+  "name": "playwright-docs-helper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "docs": "node scripts/fetch-docs.ts",
+    "ingest": "node scripts/ingest.ts",
+    "start": "node src/server.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "eval": "node eval/search.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@langchain/core": "^1.5.7",
+    "@langchain/openai": "^1.9.1",
+    "@langchain/pgvector": "^0.1.0",
+    "@langchain/textsplitters": "^1.0.2",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-pgvector": "^0.2.0",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

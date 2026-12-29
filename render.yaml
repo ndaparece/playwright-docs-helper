@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: playwright-docs-helper
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: PROXY_HOPS
+        value: "3" # measured on Render with the first app
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false # typed in the Render dashboard, never stored here
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
