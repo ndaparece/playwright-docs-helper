@@ -22,8 +22,10 @@ export const config = {
   localDb: path('../data/db'),
   port: num('PLAYWRIGHT_HELPER_PORT', num('PORT', 8780)),
   host: process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1'),
-  requestsPerVisitor: num('REQUESTS_PER_VISITOR', 20),
-  requestsPerDay: num('REQUESTS_PER_DAY', 80),
+  adminCode: process.env.ADMIN_CODE?.trim() ?? '',
+  ownerPerDay: num('OWNER_REQUESTS_PER_DAY', 50),
+  allPerDay: num('REQUESTS_PER_DAY', 80),
+  keptForOwner: num('REQUESTS_KEPT_FOR_OWNER', 30),
   proxyHops: num('PROXY_HOPS', 0),
 };
 export type Config = typeof config;

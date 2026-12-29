@@ -1,3 +1,4 @@
+import { createAccess } from './access.ts';
 import { CloudflareEmbeddings, createChat } from './ai.ts';
 import { createApp } from './app.ts';
 import { createAssistant } from './assistant.ts';
@@ -13,6 +14,10 @@ if (process.env.RENDER && !config.databaseUrl) {
   console.error('Set DATABASE_URL first. The local database is only for work on your own PC.');
   process.exit(1);
 }
+if (!config.adminCode) {
+  console.error('Set ADMIN_CODE first. To make one on your PC, run: npm run admin-code');
+  process.exit(1);
+}
 const pool = await openDatabase({ url: config.databaseUrl, localPath: config.localDb });
 const docCount = await countDocs(pool);
 if (!docCount) {
@@ -23,7 +28,8 @@ const app = await createApp({
   search: await createSearch(pool, new CloudflareEmbeddings(config)),
   assistant: createAssistant(createChat(config)),
   docCount, logger: true,
-  requestsPerVisitor: config.requestsPerVisitor, requestsPerDay: config.requestsPerDay, proxyHops: config.proxyHops,
+  access: await createAccess({ pool, adminCode: config.adminCode, ownerPerDay: config.ownerPerDay, allPerDay: config.allPerDay, keptForOwner: config.keptForOwner }),
+  proxyHops: config.proxyHops, secureCookie: Boolean(process.env.RENDER),
 });
 app.addHook('onClose', () => pool.end());
 await app.listen({ port: config.port, host: config.host });

@@ -9,6 +9,7 @@
   "scripts": {
     "docs": "node scripts/fetch-docs.ts",
     "ingest": "node scripts/ingest.ts",
+    "admin-code": "node scripts/admin-code.ts",
     "start": "node src/server.ts",
     "test": "node --test \"test/*.test.ts\"",
     "eval": "node eval/search.ts",

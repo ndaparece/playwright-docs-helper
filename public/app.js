@@ -7,6 +7,7 @@ const MODES = {
   script: { label: 'What should the test do?', button: 'Write the script', title: 'Test script',
     examples: ['Log in once and reuse the session in all tests', 'Mock an API error and check the message on the page', 'Upload a PDF and check that its name appears'] },
 };
+const OFFLINE = 'Could not reach the server. Check your connection and try again.';
 let busy = false;
 let question = '';
 const earlier = [];
@@ -31,7 +32,39 @@ async function request(url, body) {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (res.ok) return res;
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && url !== '/api/login') showLogin(data.error); // the code was turned off, or the session ended
   throw new Error(data.error ?? 'Something went wrong. Please try again.');
+}
+
+function showLogin(message) {
+  $('#app').hidden = true;
+  $('#login').hidden = false;
+  show($('#login-message'), message);
+  $('#code').focus();
+}
+
+function showApp(user) {
+  $('#login').hidden = true;
+  $('#app').hidden = false;
+  $('#code').value = '';
+  $('#account-text').textContent = `${user.name}: ${Math.max(0, user.limit - user.used)} of ${user.limit} requests left today`;
+  $('#admin-link').hidden = user.role !== 'owner';
+}
+
+async function login(code) {
+  const button = $('#login-form button');
+  button.disabled = true;
+  show($('#login-message'));
+  try { showApp(await (await request('/api/login', { code })).json()); }
+  catch (err) { showLogin(err instanceof TypeError ? OFFLINE : err.message); }
+  finally { button.disabled = false; }
+}
+
+async function refreshAccount() {
+  const res = await fetch('/api/me');
+  if (res.ok) showApp(await res.json());
+  else if (res.status === 401) showLogin();
+  else showLogin('The app could not start. Please reload the page.');
 }
 
 async function copy(button, text) {
@@ -57,11 +90,12 @@ async function run(status, action) {
   show($('#message'));
   show($('#status'), status);
   try { await action(); }
-  catch (err) { show($('#message'), err instanceof TypeError ? 'Could not reach the server. Check your connection and try again.' : err.message); }
+  catch (err) { show($('#message'), err instanceof TypeError ? OFFLINE : err.message); }
   finally {
     busy = false;
     controls.forEach((c) => { c.disabled = false; });
     show($('#status'));
+    if (!$('#app').hidden) refreshAccount().catch(() => {});
   }
 }
 
@@ -132,4 +166,16 @@ $('#answer-form').addEventListener('submit', (e) => {
   });
 });
 
+$('#login-form').addEventListener('submit', (e) => { e.preventDefault(); login($('#code').value); });
+$('#logout').addEventListener('click', async () => {
+  await request('/api/logout', {}).catch(() => {});
+  location.reload(); // also clears the questions and answers on the page
+});
+
 setMode();
+// An invite link looks like /#code=ABCD-... The part after # is never sent to the server or its logs.
+const invite = new URLSearchParams(location.hash.slice(1)).get('code');
+if (invite) {
+  history.replaceState(null, '', location.pathname);
+  login(invite);
+} else refreshAccount().catch(() => showLogin(OFFLINE));

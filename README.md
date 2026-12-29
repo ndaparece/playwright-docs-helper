@@ -6,12 +6,26 @@ Ask about Playwright and get answers based on the official docs, with links to t
 - **Interview**: asks a question, then checks your answer against the docs
 - **Script**: drafts a TypeScript test, with comments where you must confirm a URL or label
 
+The live app is a private demo: it opens only with an access code from the owner. This page shows what it does.
+
+| Learn | Interview |
+|---|---|
+| ![An explanation of toBeVisible and isVisible with a code example](screenshots/learn.jpg) | ![A practice answer checked against the docs, with links](screenshots/interview.jpg) |
+
 ## How it works
 
 1. `npm run docs` downloads the Playwright docs (v1.66.1), keeps the TypeScript parts and splits them into about 1,470 parts.
 2. `npm run ingest` turns each part into a vector and saves it in PostgreSQL with pgvector.
 3. For each question, the app searches by meaning (vectors) and by exact words, then joins both lists.
 4. The best parts go to the AI model, which answers from them and cites them.
+
+## Access and limits
+
+- Nothing works without a login. The owner has a private code, and can make a code for one person or turn it off on the Admin page.
+- The database keeps only a hash of each code, never the code itself. A session is a signed, HTTP-only cookie.
+- Each person has a daily limit, and there is a total limit for everybody. Part of it is kept for the owner.
+- A request is checked and counted in one database step, so requests at the same moment cannot pass a limit.
+- Login stops after 10 tries in 15 minutes from one address.
 
 Built with TypeScript, LangChain.js, PostgreSQL with pgvector, Fastify and Cloudflare Workers AI.
 
@@ -21,15 +35,16 @@ Needs Node.js 22.18 or newer and a free Cloudflare account.
 
 1. `npm install`
 2. Copy `.env.example` to `.env` and add your Cloudflare values.
-3. `npm run docs`
-4. `npm run ingest`
-5. `npm start`, then open http://localhost:8780
+3. `npm run admin-code` makes your private owner code and saves it in `.env`.
+4. `npm run docs`
+5. `npm run ingest`
+6. `npm start`, then open http://localhost:8780 and log in with your owner code
 
 Without `DATABASE_URL`, the app uses a small local PostgreSQL (PGlite) in `data/db`, so nothing else needs installing. Stop the app before you run `ingest` or `eval`, because only one program can use the local database at a time.
 
 ## Put it online
 
-`render.yaml` has the settings for a free Render web service. Run `npm run ingest` with your `DATABASE_URL` first, so the docs are already in PostgreSQL. Then type the three secret values in the Render dashboard.
+`render.yaml` has the settings for a free Render web service. Run `npm run ingest` with your `DATABASE_URL` first, so the docs are already in PostgreSQL. Then type the four secret values in the Render dashboard.
 
 ## Checks
 
@@ -39,7 +54,7 @@ Without `DATABASE_URL`, the app uses a small local PostgreSQL (PGlite) in `data/
 
 ## Limits
 
-Answers are written by AI and can be wrong, so check the linked docs. Visitor limits are kept in memory and reset when the app restarts.
+Answers are written by AI and can be wrong, so check the linked docs. The login try limit is kept in memory and resets when the app restarts. The daily counts are saved in the database.
 
 ## Docs licence
 

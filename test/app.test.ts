@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import { after, test, type TestContext } from 'node:test';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk } from '@langchain/core/messages';
 import { RunnableLambda } from '@langchain/core/runnables';
 import { FakeListChatModel } from '@langchain/core/utils/testing';
 import { Embeddings } from '@langchain/core/embeddings';
+import { createAccess } from '../src/access.ts';
 import { createApp } from '../src/app.ts';
 import { createAssistant, fixCitations, type Assistant } from '../src/assistant.ts';
 import { openDatabase } from '../src/db.ts';
@@ -22,11 +23,28 @@ function fakeAssistant(changes: Partial<Assistant> = {}): Assistant {
     ...changes,
   };
 }
-async function setup(t: TestContext, changes: Partial<Assistant> = {}, options = {}) {
-  const app = await createApp({ search: async () => [SOURCE], assistant: fakeAssistant(changes), docCount: 1, ...options });
+const ADMIN = 'TEST-ONLY-OWNER-CODE-2345';
+const database = await openDatabase({}); // one shared test database, emptied before each test
+after(() => database.end());
+type Limits = { ownerPerDay?: number; allPerDay?: number; keptForOwner?: number; now?: () => Date };
+
+async function setup(t: TestContext, changes: Partial<Assistant> = {}, limits: Limits = {}, options = {}) {
+  const access = await createAccess({ pool: database, adminCode: ADMIN, ...limits });
+  await database.query('TRUNCATE access_codes, daily_usage');
+  const app = await createApp({ search: async () => [SOURCE], assistant: fakeAssistant(changes), access, docCount: 1, ...options });
   t.after(() => app.close());
-  const post = (url: string, payload: object, headers = {}) => app.inject({ method: 'POST', url, payload, headers });
-  return { app, post, ask: (question = 'What is auto-waiting?', headers = {}) => post('/api/ask', { mode: 'learn', question }, headers) };
+  const owner = await cookieFor(app, ADMIN);
+  const post = (url: string, payload: object, headers: Record<string, string> = {}) => app.inject({ method: 'POST', url, payload, headers: { cookie: owner, ...headers } });
+  const invite = async (name: string, dailyLimit: number) => {
+    const made = (await post('/api/admin/codes', { name, dailyLimit })).json() as { id: number; code: string };
+    return { ...made, cookie: await cookieFor(app, made.code) };
+  };
+  return { app, access, owner, post, invite, ask: (question = 'What is auto-waiting?', headers = {}) => post('/api/ask', { mode: 'learn', question }, headers) };
+}
+async function cookieFor(app: Awaited<ReturnType<typeof createApp>>, code: string) {
+  const res = await app.inject({ method: 'POST', url: '/api/login', payload: { code } });
+  assert.equal(res.statusCode, 200);
+  return String(res.headers['set-cookie']).split(';')[0];
 }
 const events = (body: string) => body.trim().split('\n').map((l) => JSON.parse(l));
 
@@ -69,29 +87,102 @@ test('service errors: hides details and explains a used-up allowance', async (t)
   assert.match(busy.json().error, /allowance/);
 });
 
-test('limits: all modes share one limit, and bad input does not count', async (t) => {
-  const { ask, post } = await setup(t, {}, { requestsPerVisitor: 2 });
-  assert.equal((await ask('Hi')).statusCode, 400);
-  assert.equal((await ask('x'.repeat(1501))).statusCode, 400);
-  assert.equal((await ask()).statusCode, 200);
-  assert.equal((await post('/api/question', { topic: 'waiting' })).statusCode, 200);
-  const blocked = await ask();
+test('login: nothing works without a code, and a wrong code is refused', async (t) => {
+  const { app } = await setup(t);
+  const body = { mode: 'learn', question: 'What is auto-waiting?', topic: 'waiting', answer: 'It waits for elements.' };
+  for (const url of ['/api/ask', '/api/question', '/api/check', '/api/admin/codes', '/api/admin/codes/1'])
+    assert.equal((await app.inject({ method: 'POST', url, payload: body })).statusCode, 401, url);
+  for (const url of ['/api/me', '/api/admin']) assert.equal((await app.inject(url)).statusCode, 401, url);
+  const wrong = await app.inject({ method: 'POST', url: '/api/login', payload: { code: 'WRONG-CODE' } });
+  assert.equal(wrong.statusCode, 401);
+  assert.equal(wrong.headers['set-cookie'], undefined);
+});
+
+test('login: the cookie is protected, has no code in it, and cannot be changed', async (t) => {
+  const { app, invite } = await setup(t, {}, {}, { secureCookie: true });
+  const res = await app.inject({ method: 'POST', url: '/api/login', payload: { code: ` ${ADMIN.toLowerCase()} ` } });
+  const header = String(res.headers['set-cookie']);
+  for (const part of ['HttpOnly', 'SameSite=Strict', 'Secure']) assert.ok(header.includes(part), part);
+  assert.ok(!header.includes(ADMIN));
+  const me = async (cookie: string) => (await app.inject({ url: '/api/me', headers: { cookie } })).statusCode;
+  const { cookie } = await invite('Company A', 5);
+  assert.equal(await me(cookie), 200);
+  assert.equal(await me(cookie.replace(/code:\d+/, 'owner')), 401);
+  for (const bad of ['session=', 'session=a.b.c', 'session=owner.9999999999.x', 'other=1']) assert.equal(await me(bad), 401, bad);
+});
+
+test('login: a session ends after 30 days', async (t) => {
+  let time = Date.parse('2027-01-01T00:00:00Z');
+  const { app, owner } = await setup(t, {}, { now: () => new Date(time) });
+  const me = async () => (await app.inject({ url: '/api/me', headers: { cookie: owner } })).statusCode;
+  time += 29 * 86_400_000;
+  assert.equal(await me(), 200);
+  time += 2 * 86_400_000;
+  assert.equal(await me(), 401);
+});
+
+test('login: stops too many tries, for each real address', async (t) => {
+  const { app } = await setup(t, {}, {}, { loginTries: 2, proxyHops: 2 });
+  const from = async (chain: string) => (await app.inject({ method: 'POST', url: '/api/login', payload: { code: 'x' }, headers: { 'x-forwarded-for': chain } })).statusCode;
+  assert.equal(await from('198.51.100.1, 10.0.0.1'), 401);
+  assert.equal(await from('203.0.113.8, 198.51.100.1, 10.0.0.1'), 401);
+  assert.equal(await from('203.0.113.9, 198.51.100.1, 10.0.0.1'), 429); // a fake address in front does not help
+  assert.equal(await from('198.51.100.2, 10.0.0.1'), 401);
+});
+
+test('admin: the owner makes a code, sees its use, and turns it off at once', async (t) => {
+  const { app, post, ask, invite, owner } = await setup(t);
+  const { id, code, cookie } = await invite('Company A', 5);
+  assert.equal((await ask(undefined, { cookie })).statusCode, 200);
+  const overview = (await app.inject({ url: '/api/admin', headers: { cookie: owner } })).json();
+  assert.deepEqual(overview.codes, [{ id, name: 'Company A', dailyLimit: 5, active: true, usedToday: 1, usedTotal: 1 }]);
+  assert.equal(overview.today.total, 1);
+  assert.ok(!JSON.stringify((await database.query('SELECT * FROM access_codes')).rows).includes(code)); // only a hash is saved
+  assert.equal((await app.inject({ url: '/api/admin', headers: { cookie } })).statusCode, 403);
+  assert.equal((await post('/api/admin/codes', { name: 'Friend', dailyLimit: 5 }, { cookie })).statusCode, 403);
+  assert.equal((await post(`/api/admin/codes/${id}`, { active: false })).statusCode, 200);
+  assert.equal((await ask(undefined, { cookie })).statusCode, 401);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/login', payload: { code } })).statusCode, 401);
+  for (const bad of ['0', 'abc', '999999']) assert.equal((await post(`/api/admin/codes/${bad}`, { active: true })).statusCode, 404);
+  assert.equal((await post('/api/admin/codes', { name: 'Friend', dailyLimit: 51 })).statusCode, 400);
+});
+
+test('limits: all modes share one daily limit, and bad input does not count', async (t) => {
+  let time = Date.parse('2027-01-01T10:00:00Z');
+  const { app, ask, post, invite } = await setup(t, {}, { now: () => new Date(time) });
+  const { cookie } = await invite('Company A', 2);
+  assert.equal((await ask('Hi', { cookie })).statusCode, 400);
+  assert.equal((await ask('x'.repeat(1501), { cookie })).statusCode, 400);
+  assert.equal((await ask(undefined, { cookie })).statusCode, 200);
+  assert.equal((await post('/api/question', { topic: 'waiting' }, { cookie })).statusCode, 200);
+  const blocked = await ask(undefined, { cookie });
   assert.equal(blocked.statusCode, 429);
-  assert.match(blocked.json().error, /free requests for today/);
+  assert.match(blocked.json().error, /2 requests for today/);
+  assert.equal((await app.inject({ url: '/api/me', headers: { cookie } })).json().used, 2);
+  assert.equal((await ask()).statusCode, 200); // the owner has a separate limit
+  time += 86_400_000;
+  assert.equal((await ask(undefined, { cookie })).statusCode, 200);
 });
 
-test('limits: visitors behind proxies are separate, and a fake address does not help', async (t) => {
-  const { ask } = await setup(t, {}, { requestsPerVisitor: 1, proxyHops: 2 });
-  const from = async (chain: string) => (await ask(undefined, { 'x-forwarded-for': chain })).statusCode;
-  assert.equal(await from('198.51.100.1, 10.0.0.1'), 200);
-  assert.equal(await from('198.51.100.2, 10.0.0.1'), 200);
-  assert.equal(await from('203.0.113.9, 198.51.100.1, 10.0.0.1'), 429);
-});
-
-test('limits: stops for the day before the free allowance runs out', async (t) => {
-  const { ask } = await setup(t, {}, { requestsPerDay: 1 });
+test('limits: keeps requests for the owner, and stops everybody at the daily total', async (t) => {
+  const { ask, invite } = await setup(t, {}, { allPerDay: 3, keptForOwner: 2 });
+  const a = await invite('Company A', 5), b = await invite('Company B', 5);
+  assert.equal((await ask(undefined, { cookie: a.cookie })).statusCode, 200);
+  assert.equal((await ask(undefined, { cookie: b.cookie })).statusCode, 503);
+  assert.equal((await ask()).statusCode, 200);
   assert.equal((await ask()).statusCode, 200);
   assert.equal((await ask()).statusCode, 503);
+});
+
+test('limits: requests at the same moment cannot pass the limit', async (t) => {
+  const { ask, invite } = await setup(t);
+  const { cookie } = await invite('Company A', 3);
+  const codes = await Promise.all(Array.from({ length: 8 }, async () => (await ask(undefined, { cookie })).statusCode));
+  assert.deepEqual([codes.filter((c) => c === 200).length, codes.filter((c) => c === 429).length], [3, 5]);
+});
+
+test('access: refuses a short owner code', async () => {
+  await assert.rejects(createAccess({ pool: database, adminCode: 'short' }), /at least 16/);
 });
 
 test('page: has safe headers and hides server files', async (t) => {

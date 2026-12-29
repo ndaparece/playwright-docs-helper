@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin - Playwright Docs Helper</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="admin.js" type="module"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Admin</h1>
+    <p><a href="./">Back to the app</a></p>
+  </header>
+  <p id="message" class="error" role="alert" hidden></p>
+  <div id="app" hidden>
+    <dl class="numbers">
+      <div><dt>Everybody today</dt><dd id="total"></dd></div>
+      <div><dt>You today</dt><dd id="mine"></dd></div>
+      <div><dt>Last 7 days</dt><dd id="week"></dd></div>
+    </dl>
+    <section>
+      <h2>Give someone a code</h2>
+      <form id="new-code" class="new-code">
+        <div><label for="name">Name</label><input id="name" minlength="2" maxlength="60" placeholder="Company A" required></div>
+        <div><label for="limit">Requests a day</label><input id="limit" type="number" min="1" max="50" value="20" required></div>
+        <button class="primary">Create code</button>
+      </form>
+    </section>
+    <section id="made" class="panel" role="status" hidden>
+      <p id="made-text"></p>
+      <p class="code-text" id="made-code"></p>
+      <div class="buttons"><button type="button" id="copy-link">Copy invite link</button><button type="button" id="copy-code">Copy code</button></div>
+    </section>
+    <section>
+      <h2>Codes</h2>
+      <p id="empty" hidden>No codes yet. Only you can use the app.</p>
+      <ul id="codes"></ul>
+    </section>
+  </div>
+</main>
+</body>
+</html>
