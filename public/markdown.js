@@ -11,6 +11,7 @@ export function inline(text, sources) {
     if (/^\*\*.+\*\*$/.test(part)) return el('strong', {}, ...inline(part.slice(2, -2), sources));
     if (/^\*[^*]+\*$/.test(part)) return el('em', {}, ...inline(part.slice(1, -1), sources));
     const source = /^\[\d+\]$/.test(part) && sources[part.slice(1, -1) - 1];
+    if (source && !source.url) return el('span', { title: `${source.page}: ${source.title}`, textContent: part }); // your own notes have no link
     if (source) return el('a', { href: source.url, target: '_blank', rel: 'noopener', title: `${source.page}: ${source.title}`, textContent: part });
     return part;
   });

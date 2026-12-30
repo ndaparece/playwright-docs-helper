@@ -2,4 +2,6 @@ node_modules/
 .env
 data/db/
 data/docs.json
+my-docs/*
+!my-docs/.gitkeep
 learnings.md

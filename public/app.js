@@ -75,9 +75,14 @@ async function copy(button, text) {
 function showSources(sources) {
   // Two parts of the same section share one line, such as "[4] [7] Authentication: Basic".
   const byUrl = new Map();
-  sources.forEach((s, i) => byUrl.set(s.url, { ...s, numbers: [...(byUrl.get(s.url)?.numbers ?? []), `[${i + 1}]`] }));
-  $('#sources ul').replaceChildren(...[...byUrl.values()].map((s) =>
-    el('li', {}, `${s.numbers.join(' ')} `, el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title.startsWith(s.page) ? s.title : `${s.page}: ${s.title}` }))));
+  sources.forEach((s, i) => {
+    const key = s.url || `${s.page}\n${s.title}`; // your own notes have no link
+    byUrl.set(key, { ...s, numbers: [...(byUrl.get(key)?.numbers ?? []), `[${i + 1}]`] });
+  });
+  $('#sources ul').replaceChildren(...[...byUrl.values()].map((s) => {
+    const name = s.title.startsWith(s.page) ? s.title : `${s.page}: ${s.title}`;
+    return el('li', {}, `${s.numbers.join(' ')} `, s.url ? el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: name }) : name);
+  }));
   $('#sources').hidden = !sources.length;
 }
 

@@ -94,7 +94,7 @@ function parseApi(source: string) {
   return { page: `${cls} API`, parts };
 }
 
-const splitter = RecursiveCharacterTextSplitter.fromLanguage('markdown', { chunkSize: 2200, chunkOverlap: 150 });
+export const splitter = RecursiveCharacterTextSplitter.fromLanguage('markdown', { chunkSize: 2200, chunkOverlap: 150 });
 
 export async function toChunks(source: string, version = ''): Promise<DocChunk[]> {
   const text = source.replace(/\r\n/g, '\n').replaceAll('%%VERSION%%', version);

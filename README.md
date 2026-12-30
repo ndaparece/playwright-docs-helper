@@ -42,6 +42,13 @@ Needs Node.js 22.18 or newer and a free Cloudflare account.
 
 Without `DATABASE_URL`, the app uses a small local PostgreSQL (PGlite) in `data/db`, so nothing else needs installing. Stop the app before you run `ingest` or `eval`, because only one program can use the local database at a time.
 
+## Add your own notes
+
+1. Put `.md` or `.txt` files in `my-docs` (folders inside it work too).
+2. Run `npm run ingest`. It loads them together with the Playwright docs and replaces what was saved before.
+
+To remove a note, delete the file and run `npm run ingest` again. Git ignores these files, but their text is sent to Cloudflare and saved in your database, and answers can show it to anyone with an access code. Do not add passwords or private company files.
+
 ## Put it online
 
 `render.yaml` has the settings for a free Render web service. Run `npm run ingest` with your `DATABASE_URL` first, so the docs are already in PostgreSQL. Then type the four secret values in the Render dashboard.

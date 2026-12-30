@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, test, type TestContext } from 'node:test';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk } from '@langchain/core/messages';
@@ -10,6 +13,7 @@ import { createApp } from '../src/app.ts';
 import { createAssistant, fixCitations, type Assistant } from '../src/assistant.ts';
 import { openDatabase } from '../src/db.ts';
 import { toChunks } from '../src/docs.ts';
+import { loadMyDocs } from '../src/my-docs.ts';
 import { countDocs, createSearch, saveDocs, type Source } from '../src/store.ts';
 
 const SOURCE: Source = { page: 'Auto-waiting', title: 'Introduction', url: 'https://playwright.dev/docs/actionability', content: 'Playwright waits.' };
@@ -267,6 +271,27 @@ test('docs: makes the same section links as the real API pages', async () => {
   assert.deepEqual(chunks.map((c) => c.metadata.url.split('#')[1]), ['api-response-event-dialog-closed', 'api-response-set-http-headers']);
   assert.deepEqual(chunks.map((c) => c.metadata.title), ['apiResponse.dialogClosed', 'apiResponse.setHTTPHeaders']);
   assert.doesNotMatch(chunks[0].pageContent, /alias|%%/);
+});
+
+test('my-docs: reads .md and .txt files, and search finds them', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'my-docs-'));
+  const pool = await openDatabase({});
+  t.after(async () => { await pool.end(); await rm(folder, { recursive: true }); });
+  await mkdir(join(folder, 'team'));
+  await writeFile(join(folder, 'team', 'login.md'), '# Login\r\nUse the zebra account.\r\n```sh\r\n# not a heading\r\n```\r\n## Empty\r\n');
+  await writeFile(join(folder, 'tips.txt'), '# plain text\nRun smoke tests first.');
+  await writeFile(join(folder, 'photo.png'), 'x');
+  const { chunks, files, skipped } = await loadMyDocs(folder);
+  assert.deepEqual([files, skipped], [['team/login.md', 'tips.txt'], ['photo.png']]);
+  assert.deepEqual(chunks.map((c) => c.metadata), [
+    { page: 'My notes: team/login', title: 'Login', url: '' }, { page: 'My notes: tips', title: 'My notes: tips', url: '' }]);
+  assert.match(chunks[0].pageContent, /zebra account\.[^]*# not a heading/);
+  await saveDocs(pool, new WordEmbeddings(), [...await toChunks(GUIDE), ...chunks], 3);
+  const search = await createSearch(pool, new WordEmbeddings(), { dimensions: 3 });
+  assert.ok((await search('zebra')).some((s) => s.page === 'My notes: team/login'));
+  await writeFile(join(folder, 'bad.txt'), Buffer.from([0xff, 0xfe, 0x41, 0x00]));
+  await assert.rejects(loadMyDocs(folder), /bad\.txt.*UTF-8/);
+  assert.deepEqual((await loadMyDocs(join(folder, 'missing'))).chunks, []);
 });
 
 class WordEmbeddings extends Embeddings { // a tiny stand-in: one number per known word
