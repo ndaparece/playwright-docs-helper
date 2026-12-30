@@ -43,3 +43,21 @@ export class CloudflareEmbeddings extends Embeddings {
     return data.result.data;
   }
 }
+
+const TYPES: Record<string, string> = {
+  pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml',
+};
+// Turns a PDF into text, or lets a vision model write down what an image shows.
+export async function convertFile({ accountId, token }: Pick<Account, 'accountId' | 'token'>, name: string, data: Uint8Array<ArrayBuffer>): Promise<string> {
+  const form = new FormData();
+  form.append('files', new Blob([data], { type: TYPES[name.split('.').at(-1)!.toLowerCase()] }), name);
+  form.append('conversionOptions', JSON.stringify({ pdf: { metadata: false } }));
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/tomarkdown`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(120_000),
+  });
+  const body = await res.json().catch(() => ({})) as { result?: { format: string; data?: string; error?: string }[]; errors?: { message: string }[] };
+  const file = body.result?.[0];
+  if (!res.ok || !file) throw new Error(`Cloudflare could not read it (HTTP ${res.status}: ${body.errors?.[0]?.message ?? 'no details'}).`);
+  if (file.format === 'error') throw new Error(`Cloudflare could not read it (${file.error ?? 'no details'}).`);
+  return file.data ?? '';
+}

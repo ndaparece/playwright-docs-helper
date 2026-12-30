@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test, type TestContext } from 'node:test';
@@ -273,6 +273,8 @@ test('docs: makes the same section links as the real API pages', async () => {
   assert.doesNotMatch(chunks[0].pageContent, /alias|%%/);
 });
 
+const noConvert = { convert: async () => { throw new Error('not expected'); }, savedFile: join(tmpdir(), `my-docs-${process.pid}.json`) };
+after(() => rm(noConvert.savedFile, { force: true }));
 test('my-docs: reads .md and .txt files, and search finds them', async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'my-docs-'));
   const pool = await openDatabase({});
@@ -280,9 +282,9 @@ test('my-docs: reads .md and .txt files, and search finds them', async (t) => {
   await mkdir(join(folder, 'team'));
   await writeFile(join(folder, 'team', 'login.md'), '# Login\r\nUse the zebra account.\r\n```sh\r\n# not a heading\r\n```\r\n## Empty\r\n');
   await writeFile(join(folder, 'tips.txt'), '# plain text\nRun smoke tests first.');
-  await writeFile(join(folder, 'photo.png'), 'x');
-  const { chunks, files, skipped } = await loadMyDocs(folder);
-  assert.deepEqual([files, skipped], [['team/login.md', 'tips.txt'], ['photo.png']]);
+  await writeFile(join(folder, 'sheet.xlsx'), 'x');
+  const { chunks, files, skipped } = await loadMyDocs(folder, noConvert);
+  assert.deepEqual([files, skipped], [['team/login.md', 'tips.txt'], ['sheet.xlsx']]);
   assert.deepEqual(chunks.map((c) => c.metadata), [
     { page: 'My notes: team/login', title: 'Login', url: '' }, { page: 'My notes: tips', title: 'My notes: tips', url: '' }]);
   assert.match(chunks[0].pageContent, /zebra account\.[^]*# not a heading/);
@@ -290,8 +292,39 @@ test('my-docs: reads .md and .txt files, and search finds them', async (t) => {
   const search = await createSearch(pool, new WordEmbeddings(), { dimensions: 3 });
   assert.ok((await search('zebra')).some((s) => s.page === 'My notes: team/login'));
   await writeFile(join(folder, 'bad.txt'), Buffer.from([0xff, 0xfe, 0x41, 0x00]));
-  await assert.rejects(loadMyDocs(folder), /bad\.txt.*UTF-8/);
-  assert.deepEqual((await loadMyDocs(join(folder, 'missing'))).chunks, []);
+  await assert.rejects(loadMyDocs(folder, noConvert), /bad\.txt.*UTF-8/);
+  assert.deepEqual((await loadMyDocs(join(folder, 'missing'), noConvert)).chunks, []);
+});
+
+test('my-docs: reads PDFs and images once, and stops when a file has no text', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'my-docs-'));
+  t.after(() => rm(folder, { recursive: true }));
+  const docs = join(folder, 'docs'), savedFile = join(folder, 'data', 'text.json');
+  await mkdir(join(docs, 'team'), { recursive: true });
+  await writeFile(join(docs, 'guide.pdf'), 'pdf');
+  await writeFile(join(docs, 'team', 'Photo.PNG'), 'image');
+  const answers: Record<string, string> = {
+    'guide.pdf': '# guide.pdf\n## Contents\n### Page 1\nUse the zebra account.\n\n### Page 2\n\n\n### Page 3\nLast page.',
+    'Photo.PNG': '# Report\n\n### Error\nTimeout 30000ms',
+    'scan.pdf': '# scan.pdf\n## Contents\n### Page 1\n\n\n',
+  };
+  const asked: string[] = [];
+  const load = () => loadMyDocs(docs, { savedFile, convert: async (name) => { asked.push(name); return answers[name]; } });
+  const { chunks, warnings } = await load();
+  assert.deepEqual(chunks.map((c) => [c.metadata.page, c.metadata.title]), [
+    ['My notes: guide.pdf', 'Page 1'], ['My notes: guide.pdf', 'Page 3'], ['My notes: team/Photo.PNG', 'My notes: team/Photo.PNG']]);
+  assert.match(chunks[2].pageContent, /### Error\nTimeout/); // an image stays in one part
+  assert.deepEqual(warnings, ['guide.pdf: no text on page 2.']);
+  assert.equal((await load()).chunks.length, 3);
+  assert.equal(asked.length, 2); // the second run used the saved text
+  await writeFile(join(docs, 'guide.pdf'), 'new pdf');
+  await writeFile(join(docs, 'scan.pdf'), 'scan');
+  await assert.rejects(load(), /scan\.pdf: this PDF has no text/);
+  assert.deepEqual(asked.slice(2).sort(), ['guide.pdf', 'scan.pdf']); // a changed file is read again
+  await rm(join(docs, 'team'), { recursive: true });
+  await rm(join(docs, 'scan.pdf'));
+  await load();
+  assert.doesNotMatch(await readFile(savedFile, 'utf8'), /Photo|scan/);
 });
 
 class WordEmbeddings extends Embeddings { // a tiny stand-in: one number per known word

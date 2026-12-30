@@ -44,8 +44,12 @@ Without `DATABASE_URL`, the app uses a small local PostgreSQL (PGlite) in `data/
 
 ## Add your own notes
 
-1. Put `.md` or `.txt` files in `my-docs` (folders inside it work too).
+1. Put `.md`, `.txt`, `.pdf` or image files (`.png`, `.jpg`, `.webp`, `.gif`, `.bmp`, `.svg`) in `my-docs`. Folders inside it work too.
 2. Run `npm run ingest`. It loads them together with the Playwright docs and replaces what was saved before.
+
+PDFs and images are turned into text by Cloudflare. An AI model writes the text for an image, so it can make mistakes: check it in `data/my-docs-text.json`. That file also saves AI use, because a file that did not change is not read again. Scanned PDFs have no text, so save their pages as images instead. Pictures inside a PDF are not read.
+
+If a file cannot be read, ingest stops and the database keeps its old content.
 
 To remove a note, delete the file and run `npm run ingest` again. Git ignores these files, but their text is sent to Cloudflare and saved in your database, and answers can show it to anyone with an access code. Do not add passwords or private company files.
 
