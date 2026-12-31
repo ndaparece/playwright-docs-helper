@@ -1,0 +1,58 @@
+# Scores the AI's answers. Run: npm run eval:answers (with the local database, stop the app first).
+description: Playwright Docs Helper answers
+prompts: ['{{question}}']
+providers: [file://./eval/app-provider.ts]
+evaluateOptions: { maxConcurrency: 2, cache: false }
+
+defaultTest:
+  options:
+    provider: file://./eval/judge.ts
+  assert:
+    # 1. Search: did it find the right page? (no AI)
+    - type: javascript
+      metric: right page
+      value: context.metadata.pages.some((p) => p.includes(context.vars.page))
+    # 2. Answer: does it name the right Playwright feature? (no AI)
+    - type: icontains
+      metric: right keyword
+      value: '{{keyword}}'
+    # 3. Answer: is the main point correct? (AI judge)
+    - type: llm-rubric
+      metric: correct answer
+      value: |
+        The question was: {{question}}
+        The correct main point is: {{expected}}
+        Pass if the answer clearly gives this main point and does not contradict it. Extra correct details are fine.
+        Fail if the answer says the docs do not cover it, refuses, or gives a different main point.
+
+tests:
+  - vars:
+      question: Test is flaky, how do I retry it?
+      page: docs/test-retries
+      keyword: retries
+      expected: Set the retries option in the config, or use --retries on the command line.
+  - vars:
+      question: How to handle an alert or confirm popup
+      page: docs/dialogs
+      keyword: dialog
+      expected: Listen for the 'dialog' event before the action that opens it, then accept or dismiss the dialog.
+  - vars:
+      question: Upload a file
+      page: docs/input
+      keyword: setInputFiles
+      expected: Use setInputFiles() with the path of the file.
+  - vars:
+      question: Run tests in parallel on many machines
+      page: docs/test-sharding
+      keyword: --shard
+      expected: Use sharding, for example --shard=1/4, so each machine runs a part of the tests.
+  - vars:
+      question: Work with elements inside an iframe
+      page: docs/frames
+      keyword: frameLocator
+      expected: Use frameLocator() to find the iframe, then use locators inside it.
+  - vars:
+      question: How do I reuse a login so every test starts signed in?
+      page: docs/auth
+      keyword: storageState
+      expected: Sign in once, save the signed-in state to a file, and load it with storageState.

@@ -40,7 +40,7 @@ Needs Node.js 22.18 or newer and a free Cloudflare account.
 5. `npm run ingest`
 6. `npm start`, then open http://localhost:8780 and log in with your owner code
 
-Without `DATABASE_URL`, the app uses a small local PostgreSQL (PGlite) in `data/db`, so nothing else needs installing. Stop the app before you run `ingest` or `eval`, because only one program can use the local database at a time.
+Without `DATABASE_URL`, the app uses a small local PostgreSQL (PGlite) in `data/db`, so nothing else needs installing. Stop the app before you run `ingest`, `eval` or `eval:answers`, because only one program can use the local database at a time.
 
 ## Add your own notes
 
@@ -62,6 +62,8 @@ To remove a note, delete the file and run `npm run ingest` again. Git ignores th
 - `npm test`: automated tests, with no AI calls
 - `npm run typecheck`
 - `npm run eval`: checks search with 18 real questions. Last result: the expected page was in the first 6 results for 17 of 18, and in the first 3 for 15 of 18.
+- `npm run eval:answers`: checks 6 AI answers with [promptfoo](https://www.promptfoo.dev). For each answer: was the right page found, is the right keyword there, and does an AI judge find the main point correct. The first run downloads promptfoo and can take a minute. It uses about 12 AI calls and needs Node.js 22.22.2, 24.15 or newer. Last result: 6 of 6. The judge is the same model that writes the answers, so it can be too kind.
+- `npm run eval:view`: opens a local page with those results
 
 ## Limits
 

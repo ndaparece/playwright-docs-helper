@@ -13,7 +13,9 @@
     "start": "node src/server.ts",
     "test": "node --test \"test/*.test.ts\"",
     "eval": "node eval/search.ts",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "eval:answers": "node eval/promptfoo.ts eval --no-cache --no-progress-bar --table-cell-max-length 220",
+    "eval:view": "node eval/promptfoo.ts view --no"
   },
   "dependencies": {
     "@fastify/rate-limit": "^11.3.1",
